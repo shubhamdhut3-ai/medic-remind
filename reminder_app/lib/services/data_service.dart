@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/medicine.dart';
 import '../models/reminder_notification.dart';
+import '../models/taken_medicine.dart';
 
 class DataService {
   static const String _medicinesKey = 'medicines';
   static const String _remindersKey = 'reminders';
+  static const String _takenMedicinesKey = 'taken_medicines';
 
   static Future<List<Medicine>> loadMedicines() async {
     try {
@@ -69,6 +71,32 @@ class DataService {
       await prefs.setString(_remindersKey, remindersJson);
     } catch (e) {
       print('Error saving reminders: $e');
+    }
+  }
+
+  static Future<List<TakenMedicine>> loadTakenMedicines() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final takenMedicinesJson = prefs.getString(_takenMedicinesKey);
+      
+      if (takenMedicinesJson != null) {
+        final List<dynamic> takenMedicinesList = json.decode(takenMedicinesJson);
+        return takenMedicinesList.map((json) => TakenMedicine.fromJson(json)).toList();
+      }
+    } catch (e) {
+      print('Error loading taken medicines: $e');
+    }
+    return [];
+  }
+
+  static Future<void> saveTakenMedicines(List<TakenMedicine> takenMedicines) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final takenMedicinesJson = json.encode(takenMedicines.map((t) => t.toJson()).toList());
+      await prefs.setString(_takenMedicinesKey, takenMedicinesJson);
+    } catch (e) {
+      print('Error saving taken medicines: $e');
+      rethrow;
     }
   }
 

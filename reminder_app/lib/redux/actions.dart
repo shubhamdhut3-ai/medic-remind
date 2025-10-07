@@ -1,6 +1,7 @@
 import 'package:reminder_app/models/user.dart';
 import 'package:reminder_app/models/medicine.dart';
 import 'package:reminder_app/models/reminder_notification.dart';
+import 'package:reminder_app/models/taken_medicine.dart';
 
 // Auth Actions
 class LoginUserAction {
@@ -60,4 +61,27 @@ class DeleteReminderAction {
 class SetRemindersAction {
   final List<ReminderNotification> reminders;
   SetRemindersAction(this.reminders);
+}
+
+// Taken Medicine Actions
+class AddTakenMedicineAction {
+  final TakenMedicine takenMedicine;
+  AddTakenMedicineAction(this.takenMedicine);
+}
+
+class SetTakenMedicinesAction {
+  final List<TakenMedicine> takenMedicines;
+  SetTakenMedicinesAction(this.takenMedicines);
+}
+
+// Notification Actions
+class SetPendingNotificationAction {
+  final String? medicineId;
+  SetPendingNotificationAction(this.medicineId);
+}
+
+class MarkMedicineAsTakenAction {
+  final String medicineId;
+  final String scheduledTime;
+  MarkMedicineAsTakenAction(this.medicineId, this.scheduledTime);
 }

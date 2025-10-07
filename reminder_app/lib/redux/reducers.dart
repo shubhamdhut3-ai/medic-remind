@@ -3,6 +3,7 @@ import 'package:reminder_app/redux/app_state.dart';
 import 'package:reminder_app/redux/actions.dart';
 import 'package:reminder_app/models/medicine.dart';
 import 'package:reminder_app/models/reminder_notification.dart';
+import 'package:reminder_app/models/taken_medicine.dart';
 
 AppState appReducer(AppState state, action) {
   return AppState(
@@ -11,7 +12,9 @@ AppState appReducer(AppState state, action) {
     error: errorReducer(state.error, action),
     medicines: medicinesReducer(state.medicines, action),
     reminders: remindersReducer(state.reminders, action),
+    takenMedicines: takenMedicinesReducer(state.takenMedicines, action),
     isAuthenticated: authReducer(state.isAuthenticated, action),
+    pendingNotificationMedicineId: pendingNotificationReducer(state.pendingNotificationMedicineId, action),
   );
 }
 
@@ -40,6 +43,15 @@ final remindersReducer = combineReducers<List<ReminderNotification>>([
   TypedReducer<List<ReminderNotification>, UpdateReminderAction>(_updateReminder),
   TypedReducer<List<ReminderNotification>, DeleteReminderAction>(_deleteReminder),
   TypedReducer<List<ReminderNotification>, SetRemindersAction>(_setReminders),
+]);
+
+final takenMedicinesReducer = combineReducers<List<TakenMedicine>>([
+  TypedReducer<List<TakenMedicine>, AddTakenMedicineAction>(_addTakenMedicine),
+  TypedReducer<List<TakenMedicine>, SetTakenMedicinesAction>(_setTakenMedicines),
+]);
+
+final pendingNotificationReducer = combineReducers<String?>([
+  TypedReducer<String?, SetPendingNotificationAction>(_setPendingNotification),
 ]);
 
 final authReducer = combineReducers<bool>([
@@ -102,6 +114,20 @@ List<ReminderNotification> _deleteReminder(List<ReminderNotification> reminders,
 
 List<ReminderNotification> _setReminders(List<ReminderNotification> reminders, SetRemindersAction action) {
   return action.reminders;
+}
+
+// Taken Medicine Reducers
+List<TakenMedicine> _addTakenMedicine(List<TakenMedicine> takenMedicines, AddTakenMedicineAction action) {
+  return [...takenMedicines, action.takenMedicine];
+}
+
+List<TakenMedicine> _setTakenMedicines(List<TakenMedicine> takenMedicines, SetTakenMedicinesAction action) {
+  return action.takenMedicines;
+}
+
+// Notification Reducers
+String? _setPendingNotification(String? pendingId, SetPendingNotificationAction action) {
+  return action.medicineId;
 }
 
 // Auth Reducers

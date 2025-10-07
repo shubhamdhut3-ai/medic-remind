@@ -3,7 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_redux/flutter_redux.dart';
 import 'package:redux/redux.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/data/latest_all.dart' as tz;
 import 'firebase_options.dart';
 
 import 'redux/app_state.dart';
@@ -14,6 +14,7 @@ import 'screens/signup_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
+import 'services/data_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,9 +33,15 @@ void main() async {
     // Firebase failed to initialize - app will run in demo mode
   }
   
-  // Initialize notifications
-  final notificationService = NotificationService();
-  await notificationService.initialize();
+  // Initialize notifications with proper error handling
+  try {
+    final notificationService = NotificationService();
+    await notificationService.initialize();
+    await notificationService.requestPermissions();
+    print('Notification service initialized successfully');
+  } catch (e) {
+    print('Notification initialization failed: $e');
+  }
   
   // Create Redux store
   final store = Store<AppState>(
@@ -69,6 +76,10 @@ class _MedicineReminderAppState extends State<MedicineReminderApp> {
       if (user != null) {
         widget.store.dispatch(LoginUserAction(user));
       }
+      
+      // Load taken medicines
+      final takenMedicines = await DataService.loadTakenMedicines();
+      widget.store.dispatch(SetTakenMedicinesAction(takenMedicines));
     } catch (e) {
       print('Error checking auth state: $e');
     }

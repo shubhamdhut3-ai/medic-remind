@@ -82,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Form(
             key: _formKey,
@@ -245,7 +245,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 
-                const Spacer(),
+                SizedBox(height: MediaQuery.of(context).viewInsets.bottom > 0 ? 100 : 60),
               ],
             ),
           ),

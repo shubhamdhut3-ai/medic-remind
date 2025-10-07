@@ -20,8 +20,8 @@ dependencies:
   cloud_firestore: ^5.4.3
   
   # Notifications
-  flutter_local_notifications: ^18.0.1
-  timezone: ^0.9.4
+  flutter_local_notifications: ^19.4.2
+  timezone: ^0.10.1
   
   # UI Components
   google_fonts: ^6.2.1

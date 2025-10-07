@@ -18,6 +18,7 @@ class NotificationService {
   Future<void> initialize() async {
     if (_isInitialized) return;
 
+    // Initialize timezone data
     tz.initializeTimeZones();
     
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -36,12 +37,29 @@ class NotificationService {
       iOS: initializationSettingsIOS,
     );
 
-    await _flutterLocalNotificationsPlugin.initialize(
+    final bool? initialized = await _flutterLocalNotificationsPlugin.initialize(
       initializationSettings,
       onDidReceiveNotificationResponse: _onNotificationTapped,
     );
 
+    print('Notifications initialized: $initialized');
+    
+    // Request permissions explicitly for Android 13+
+    if (initialized ?? false) {
+      await _requestNotificationPermissions();
+    }
+
     _isInitialized = true;
+  }
+
+  Future<void> _requestNotificationPermissions() async {
+    final androidImplementation =
+        _flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImplementation != null) {
+      final bool? granted = await androidImplementation.requestNotificationsPermission();
+      print('Notification permission granted: ${granted ?? false}');
+    }
   }
 
   Future<bool> requestPermissions() async {
@@ -56,8 +74,73 @@ class NotificationService {
 
     // For iOS, permissions are requested during initialization
     // Return true as a default for other platforms
+    return true;
+  }
 
-    return false;
+  Future<void> showTestNotification() async {
+    const AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+      'test_channel',
+      'Test Notifications',
+      channelDescription: 'Test notifications for debugging',
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: true,
+      enableVibration: true,
+    );
+
+    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    try {
+      // Show immediate notification
+      await _flutterLocalNotificationsPlugin.show(
+        999,
+        'Test Notification - Immediate',
+        'This is an immediate test notification',
+        notificationDetails,
+      );
+      print('Immediate test notification shown');
+
+      // Schedule notification for 5 seconds from now
+      final scheduledDate = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5));
+      
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        998,
+        'Test Notification - Scheduled',
+        'This notification was scheduled for 5 seconds from now',
+        scheduledDate,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+      print('Scheduled test notification for: $scheduledDate');
+      
+    } catch (e) {
+      print('Error showing test notification: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> checkNotificationPermissions() async {
+    final androidImplementation =
+        _flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    
+    if (androidImplementation != null) {
+      final bool? granted = await androidImplementation.areNotificationsEnabled();
+      print('Notifications enabled: ${granted ?? false}');
+      return granted ?? false;
+    }
+    
+    return true; // Assume enabled for other platforms
   }
 
   Future<void> scheduleReminderForMedicine(Medicine medicine) async {
@@ -94,38 +177,54 @@ class NotificationService {
       final DateTime scheduledTime = _parseTimeString(timeString);
       final tz.TZDateTime tzScheduledTime = tz.TZDateTime.from(scheduledTime, tz.local);
 
-      const AndroidNotificationDetails androidPlatformChannelSpecifics =
+      final AndroidNotificationDetails androidDetails =
           AndroidNotificationDetails(
-        'medicine_reminders',
+        'medicine_channel',
         'Medicine Reminders',
         channelDescription: 'Notifications for medicine reminders',
         importance: Importance.high,
         priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
         showWhen: true,
+        icon: '@mipmap/ic_launcher',
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            'mark_taken',
+            'Taken ✓',
+          ),
+          AndroidNotificationAction(
+            'snooze',
+            'Snooze 10min',
+          ),
+        ],
       );
 
-      const DarwinNotificationDetails iosPlatformChannelSpecifics =
-          DarwinNotificationDetails(
-        categoryIdentifier: 'medicine_reminder',
+      const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
       );
 
-      const NotificationDetails platformChannelSpecifics = NotificationDetails(
-        android: androidPlatformChannelSpecifics,
-        iOS: iosPlatformChannelSpecifics,
+      final NotificationDetails notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
       );
 
+      print('Scheduling notification for: ${tzScheduledTime.toString()}');
+      print('Current time: ${tz.TZDateTime.now(tz.local).toString()}');
+      
       await _flutterLocalNotificationsPlugin.zonedSchedule(
         id,
         title,
         body,
         tzScheduledTime,
-        platformChannelSpecifics,
+        notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: DateTimeComponents.time,
         payload: medicineId,
       );
+      print('Notification scheduled successfully with ID: $id');
     } catch (e, stackTrace) {
       print('Error scheduling notification: $e');
       print('Stack trace: $stackTrace');
@@ -178,10 +277,94 @@ class NotificationService {
   }
 
   void _onNotificationTapped(NotificationResponse notificationResponse) {
-    final String? payload = notificationResponse.payload;
-    if (payload != null) {
-      // Handle notification tap - could navigate to medicine details
-      print('Notification tapped for medicine: $payload');
+    try {
+      final payload = notificationResponse.payload;
+      print('Handling notification response with payload: $payload, actionId: ${notificationResponse.actionId}');
+      
+      if (payload != null) {
+        if (notificationResponse.actionId == 'mark_taken') {
+          // Mark the medicine as taken
+          print('Medicine $payload marked as taken from notification');
+          // This should trigger the app to update the UI accordingly
+          _handleMedicineTaken(payload);
+        } else if (notificationResponse.actionId == 'snooze') {
+          // Handle snooze
+          print('Medicine $payload snoozed for 10 minutes');
+          _handleSnooze(payload);
+        } else {
+          // Regular notification tap
+          print('Notification tapped for medicine: $payload');
+        }
+      } else {
+        print('Notification response has no payload');
+      }
+    } catch (e) {
+      print('Error handling notification response: $e');
+    }
+  }
+
+  Future<void> _handleMedicineTaken(String medicineId) async {
+    try {
+      // Cancel any pending notifications for this medicine
+      await cancelRemindersForMedicine(medicineId);
+      print('Medicine $medicineId marked as taken and notifications cancelled');
+    } catch (e) {
+      print('Error handling medicine taken: $e');
+    }
+  }
+
+  Future<void> _handleSnooze(String medicineId) async {
+    try {
+      // Schedule a new notification 10 minutes from now
+      final snoozeTime = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 10));
+      
+      final AndroidNotificationDetails androidDetails =
+          AndroidNotificationDetails(
+        'medicine_channel',
+        'Medicine Reminders',
+        channelDescription: 'Notifications for medicine reminders',
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        showWhen: true,
+        icon: '@mipmap/ic_launcher',
+        actions: <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            'mark_taken',
+            'Taken ✓',
+          ),
+          AndroidNotificationAction(
+            'snooze',
+            'Snooze 10min',
+          ),
+        ],
+      );
+
+      const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      );
+
+      final NotificationDetails notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: iosDetails,
+      );
+
+      await _flutterLocalNotificationsPlugin.zonedSchedule(
+        DateTime.now().millisecondsSinceEpoch % 2147483647, // Generate unique ID
+        'Medicine Reminder (Snoozed)',
+        'Time to take your medicine',
+        snoozeTime,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: medicineId,
+      );
+      
+      print('Medicine $medicineId snoozed for 10 minutes');
+    } catch (e) {
+      print('Error handling snooze: $e');
     }
   }
 

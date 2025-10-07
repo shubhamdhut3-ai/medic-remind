@@ -1,122 +1,516 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 
-void main() {
+final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+    FlutterLocalNotificationsPlugin();
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize timezone
+  tz.initializeTimeZones();
+
+  // Initialize notifications
+  await _initializeNotifications();
+
   runApp(const MyApp());
+}
+
+Future<void> _initializeNotifications() async {
+  const AndroidInitializationSettings initializationSettingsAndroid =
+      AndroidInitializationSettings('@mipmap/ic_launcher');
+
+  const DarwinInitializationSettings initializationSettingsIOS =
+      DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
+
+  const InitializationSettings initializationSettings = InitializationSettings(
+    android: initializationSettingsAndroid,
+    iOS: initializationSettingsIOS,
+  );
+
+  final bool? initialized = await flutterLocalNotificationsPlugin.initialize(
+    initializationSettings,
+    onDidReceiveNotificationResponse: (NotificationResponse response) {
+      print('Notification tapped: ${response.payload}');
+      _handleNotificationResponse(response);
+    },
+  );
+  
+  print('Notifications initialized: $initialized');
+  
+  // Request permissions explicitly for Android 13+
+  if (initialized ?? false) {
+    await _requestNotificationPermissions();
+  }
+}
+
+Future<void> _requestNotificationPermissions() async {
+  final androidImplementation =
+      flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+  if (androidImplementation != null) {
+    final bool? granted = await androidImplementation.requestNotificationsPermission();
+    print('Notification permission granted: ${granted ?? false}');
+  }
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'Medicine Reminder',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const MedicineReminderPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class MedicineReminderPage extends StatefulWidget {
+  const MedicineReminderPage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<MedicineReminderPage> createState() => _MedicineReminderPageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _MedicineReminderPageState extends State<MedicineReminderPage> {
+  final TextEditingController _medicineNameController = TextEditingController();
+  DateTime? _selectedDateTime;
+  final List<MedicineReminder> _reminders = [];
+  Timer? _refreshTimer;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  @override
+  void initState() {
+    super.initState();
+    // Set up a timer to refresh UI every 2 seconds to show updated status
+    _refreshTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      try {
+        if (mounted) {
+          setState(() {
+            // This will refresh the UI to show updated taken status
+          });
+        }
+      } catch (e) {
+        print('Timer setState error: $e');
+      }
     });
+  }
+  static int _notificationCounter = 0;
+
+  int _generateNotificationId() {
+    _notificationCounter = (_notificationCounter + 1) % 2147483647; // Keep within 32-bit signed int range
+    return _notificationCounter;
+  }
+
+  @override
+  void dispose() {
+    _medicineNameController.dispose();
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _selectDateTime() async {
+    final DateTime? pickedDate = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+
+    if (pickedDate != null && mounted) {
+      final TimeOfDay? pickedTime = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay.now(),
+      );
+
+      if (pickedTime != null && mounted) {
+        setState(() {
+          _selectedDateTime = DateTime(
+            pickedDate.year,
+            pickedDate.month,
+            pickedDate.day,
+            pickedTime.hour,
+            pickedTime.minute,
+          );
+        });
+      }
+    }
+  }
+
+  Future<void> _scheduleNotification(MedicineReminder reminder) async {
+    final AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+          'medicine_channel',
+          'Medicine Reminders',
+          channelDescription: 'Notifications for medicine reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+          showWhen: true,
+          icon: '@mipmap/ic_launcher',
+          actions: <AndroidNotificationAction>[
+            AndroidNotificationAction(
+              'mark_taken',
+              'Taken ✓',
+            ),
+            AndroidNotificationAction(
+              'snooze',
+              'Snooze 10min',
+            ),
+          ],
+        );
+
+    const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    final NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
+
+    final scheduledDate = tz.TZDateTime.from(reminder.dateTime, tz.local);
+    print('Scheduling notification for: ${scheduledDate.toString()}');
+    print('Current time: ${tz.TZDateTime.now(tz.local).toString()}');
+    
+    try {
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        reminder.id,
+        'Medicine Reminder',
+        'Time to take your ${reminder.medicineName}',
+        scheduledDate,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: reminder.id.toString(),
+      );
+      print('Notification scheduled successfully with ID: ${reminder.id}');
+    } catch (e) {
+      print('Error scheduling notification: $e');
+    }
+  }
+
+  Future<void> _showTestNotification() async {
+    const AndroidNotificationDetails androidDetails =
+        AndroidNotificationDetails(
+          'test_channel',
+          'Test Notifications',
+          channelDescription: 'Test notifications for debugging',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+        );
+
+    const NotificationDetails notificationDetails = NotificationDetails(
+      android: androidDetails,
+    );
+
+    try {
+      // Show immediate notification
+      await flutterLocalNotificationsPlugin.show(
+        999,
+        'Test Notification - Immediate',
+        'This is an immediate test notification',
+        notificationDetails,
+      );
+      print('Immediate test notification shown');
+
+      // Schedule notification for 5 seconds from now
+      final scheduledDate = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5));
+      
+      await flutterLocalNotificationsPlugin.zonedSchedule(
+        998,
+        'Test Notification - Scheduled',
+        'This notification was scheduled for 5 seconds from now',
+        scheduledDate,
+        notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      );
+      print('Scheduled test notification for: $scheduledDate');
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Test notifications sent! One immediate, one in 5 seconds.'),
+            duration: Duration(seconds: 6),
+          ),
+        );
+      }
+    } catch (e) {
+      print('Error showing test notification: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    }
+  }
+
+  void _addReminder() async {
+    if (_medicineNameController.text.isNotEmpty && _selectedDateTime != null) {
+      final reminder = MedicineReminder(
+        id: _generateNotificationId(),
+        medicineName: _medicineNameController.text,
+        dateTime: _selectedDateTime!,
+      );
+
+      print('Adding reminder: ${reminder.medicineName} at ${reminder.dateTime}');
+      
+      await _scheduleNotification(reminder);
+
+      if (mounted) {
+        setState(() {
+          _reminders.add(reminder);
+          globalReminders.add(reminder); // Add to global list for notification callbacks
+          _medicineNameController.clear();
+          _selectedDateTime = null;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Reminder set for ${_formatDateTime(reminder.dateTime)}!')),
+        );
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
+      }
+    }
+  }
+
+  void _markReminderTaken(MedicineReminder reminder) {
+    setState(() {
+      reminder.markAsTaken();
+    });
+    // Cancel the notification since it's been taken
+    flutterLocalNotificationsPlugin.cancel(reminder.id);
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${reminder.medicineName} marked as taken!'),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  void _removeReminder(MedicineReminder reminder) async {
+    await flutterLocalNotificationsPlugin.cancel(reminder.id);
+    if (mounted) {
+      setState(() {
+        _reminders.remove(reminder);
+        globalReminders.removeWhere((r) => r.id == reminder.id);
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Reminder cancelled')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
+        title: const Text('Medicine Reminder'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Add New Reminder',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _medicineNameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Medicine Name',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.medical_services),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: _selectDateTime,
+                      icon: const Icon(Icons.access_time),
+                      label: Text(
+                        _selectedDateTime == null
+                            ? 'Select Date & Time'
+                            : 'Selected: ${_formatDateTime(_selectedDateTime!)}',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      onPressed: _addReminder,
+                      icon: const Icon(Icons.add_alert),
+                      label: const Text('Set Reminder'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _showTestNotification,
+                      icon: const Icon(Icons.notification_important),
+                      label: const Text('Test Notification'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Active Reminders',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _reminders.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No reminders set yet',
+                        style: TextStyle(fontSize: 16, color: Colors.grey),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _reminders.length,
+                      itemBuilder: (context, index) {
+                        final reminder = _reminders[index];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: Icon(
+                              reminder.isTaken ? Icons.check_circle : Icons.medication,
+                              color: reminder.isTaken ? Colors.green : Colors.blue,
+                            ),
+                            title: Text(
+                              reminder.medicineName,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                decoration: reminder.isTaken ? TextDecoration.lineThrough : null,
+                                color: reminder.isTaken ? Colors.grey : null,
+                              ),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_formatDateTime(reminder.dateTime)),
+                                if (reminder.isTaken)
+                                  Text(
+                                    'Taken at: ${_formatDateTime(reminder.takenAt!)}',
+                                    style: const TextStyle(
+                                      color: Colors.green,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (!reminder.isTaken)
+                                  IconButton(
+                                    icon: const Icon(Icons.check, color: Colors.green),
+                                    onPressed: () => _markReminderTaken(reminder),
+                                    tooltip: 'Mark as taken',
+                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  onPressed: () => _removeReminder(reminder),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
     );
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    return '${dateTime.day}/${dateTime.month}/${dateTime.year} at ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+// Global list to track reminders across the app
+List<MedicineReminder> globalReminders = [];
+
+void _handleNotificationResponse(NotificationResponse response) {
+  try {
+    final payload = response.payload;
+    print('Handling notification response with payload: $payload, actionId: ${response.actionId}');
+    
+    if (payload != null) {
+      final reminderId = int.tryParse(payload);
+      if (reminderId != null) {
+        final reminderIndex = globalReminders.indexWhere((r) => r.id == reminderId);
+        if (reminderIndex != -1) {
+          if (response.actionId == 'mark_taken') {
+            // Mark the reminder as taken
+            globalReminders[reminderIndex].markAsTaken();
+            print('Reminder ${reminderId} marked as taken');
+          } else if (response.actionId == 'snooze') {
+            // Handle snooze - just mark it for now
+            print('Reminder ${reminderId} snoozed for 10 minutes');
+            // The snoozing will be handled when the UI refreshes
+          }
+        } else {
+          print('Reminder with ID $reminderId not found in global list');
+        }
+      } else {
+        print('Could not parse reminder ID from payload: $payload');
+      }
+    } else {
+      print('Notification response has no payload');
+    }
+  } catch (e) {
+    print('Error handling notification response: $e');
+  }
+}
+
+class MedicineReminder {
+  final int id;
+  final String medicineName;
+  final DateTime dateTime;
+  bool isTaken;
+  DateTime? takenAt;
+
+  MedicineReminder({
+    required this.id,
+    required this.medicineName,
+    required this.dateTime,
+    this.isTaken = false,
+    this.takenAt,
+  });
+
+  void markAsTaken() {
+    isTaken = true;
+    takenAt = DateTime.now();
   }
 }
