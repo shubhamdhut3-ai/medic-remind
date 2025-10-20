@@ -1,4 +1,4 @@
-package com.example.medic_reminder
+package com.svsseva.medic_reminder
 
 import io.flutter.embedding.android.FlutterActivity
 
