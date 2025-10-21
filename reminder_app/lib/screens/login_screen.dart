@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
+import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../redux/app_state.dart';
 import '../redux/actions.dart';
@@ -16,7 +17,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _authService = AuthService();
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -42,10 +42,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final store = StoreProvider.of<AppState>(context);
+      final authService = Provider.of<AuthService>(context, listen: false);
+      
       store.dispatch(SetLoadingAction(true));
       store.dispatch(SetErrorAction(null));
 
-      final user = await _authService.signInWithEmailAndPassword(
+      final user = await authService.signInWithEmailAndPassword(
         _emailController.text.trim(),
         _passwordController.text,
       );
@@ -70,6 +72,80 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _isLoading = false);
         final store = StoreProvider.of<AppState>(context);
         store.dispatch(SetLoadingAction(false));
+      }
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final store = StoreProvider.of<AppState>(context);
+      final authService = Provider.of<AuthService>(context, listen: false);
+      
+      store.dispatch(SetLoadingAction(true));
+      store.dispatch(SetErrorAction(null));
+
+      final result = await authService.signInWithGoogle();
+
+      if (result?.user != null && mounted) {
+        final user = await authService.getCurrentUser();
+        if (user != null) {
+          store.dispatch(LoginUserAction(user));
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        final store = StoreProvider.of<AppState>(context);
+        store.dispatch(SetErrorAction(e.toString()));
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        final store = StoreProvider.of<AppState>(context);
+        store.dispatch(SetLoadingAction(false));
+      }
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    if (_emailController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter your email address first'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    try {
+      final authService = Provider.of<AuthService>(context, listen: false);
+      await authService.resetPassword(_emailController.text.trim());
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Password reset email sent! Check your inbox.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     }
   }
@@ -224,6 +300,69 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                 ),
                 const SizedBox(height: 16),
+
+                // Forgot password
+                TextButton(
+                  onPressed: _resetPassword,
+                  child: Text(
+                    'Forgot Password?',
+                    style: GoogleFonts.poppins(
+                      color: Theme.of(context).primaryColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Divider
+                Row(
+                  children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'OR',
+                        style: GoogleFonts.poppins(
+                          color: Colors.grey[600],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider()),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Google Sign In button
+                OutlinedButton.icon(
+                  onPressed: _isLoading ? null : _signInWithGoogle,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    side: BorderSide(color: Colors.grey[300]!),
+                  ),
+                  icon: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: const BoxDecoration(
+                      image: DecorationImage(
+                        image: NetworkImage('https://developers.google.com/identity/images/g-logo.png'),
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                  label: Text(
+                    'Continue with Google',
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey[700],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
 
                 // Sign up link
                 TextButton(

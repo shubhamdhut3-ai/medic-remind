@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
+import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../redux/app_state.dart';
 import '../redux/actions.dart';
@@ -17,7 +18,6 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _authService = AuthService();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
@@ -37,10 +37,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     try {
       final store = StoreProvider.of<AppState>(context);
+      final authService = Provider.of<AuthService>(context, listen: false);
+      
       store.dispatch(SetLoadingAction(true));
       store.dispatch(SetErrorAction(null));
 
-      final user = await _authService.createUserWithEmailAndPassword(
+      final user = await authService.createUserWithEmailAndPassword(
         _emailController.text.trim(),
         _passwordController.text,
       );

@@ -53,20 +53,20 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'YOUR_ANDROID_API_KEY',
-    appId: 'YOUR_ANDROID_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.appspot.com',
+    apiKey: 'AIzaSyCf5jlrCG43wzkR2kv8DHtaDbSakQWzZ9A',
+    appId: '1:364631726250:android:34940d44d339b44aec58d3',
+    messagingSenderId: '364631726250',
+    projectId: 'raktaamrut',
+    storageBucket: 'raktaamrut.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'YOUR_IOS_API_KEY',
-    appId: 'YOUR_IOS_APP_ID',
-    messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    storageBucket: 'YOUR_PROJECT_ID.appspot.com',
-    iosClientId: 'YOUR_IOS_CLIENT_ID',
+    apiKey: 'AIzaSyCf5jlrCG43wzkR2kv8DHtaDbSakQWzZ9A',
+    appId: '1:364631726250:ios:34940d44d339b44aec58d3',
+    messagingSenderId: '364631726250',
+    projectId: 'raktaamrut',
+    storageBucket: 'raktaamrut.firebasestorage.app',
+    iosClientId: '364631726250-pm5tofu9sct380leugiluh3k0f1a6d9s.apps.googleusercontent.com',
     iosBundleId: 'com.example.reminderApp',
   );
 

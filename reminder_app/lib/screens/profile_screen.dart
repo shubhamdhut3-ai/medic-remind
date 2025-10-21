@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_redux/flutter_redux.dart';
+import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../redux/app_state.dart';
 import '../redux/actions.dart';
@@ -34,7 +35,7 @@ class ProfileScreen extends StatelessWidget {
       );
 
       if (confirmed == true) {
-        final authService = AuthService();
+        final authService = Provider.of<AuthService>(context, listen: false);
         await authService.signOut();
         
         if (context.mounted) {

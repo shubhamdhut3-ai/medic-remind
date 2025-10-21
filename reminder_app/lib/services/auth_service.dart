@@ -1,47 +1,33 @@
-import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
+import 'package:firebase_auth/firebase_auth.dart';
+// import 'package:google_sign_in/google_sign_in.dart'; // Commented out until properly implemented
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
-import '../models/user.dart';
+import '../models/user.dart' as app_user;
 
-class AuthService {
-  firebase_auth.FirebaseAuth? _firebaseAuth;
+class AuthService extends ChangeNotifier {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  // final GoogleSignIn _googleSignIn = GoogleSignIn(
+  //   scopes: ['email', 'profile'],
+  // );
   static const String _userKey = 'user';
   static const String _demoMode = 'demo_mode';
-
-  AuthService() {
-    try {
-      _firebaseAuth = firebase_auth.FirebaseAuth.instance;
-    } catch (e) {
-      print('Firebase Auth not available: $e');
-      _firebaseAuth = null;
-    }
-  }
 
   // Demo credentials
   static const String demoEmail = 'demo@example.com';
   static const String demoPassword = 'demo123';
 
-  Stream<User?> get authStateChanges {
-    if (_firebaseAuth != null) {
-      return _firebaseAuth!.authStateChanges().map((firebaseUser) {
-        if (firebaseUser != null) {
-          return User.fromFirebase(firebaseUser);
-        }
-        return null;
-      });
-    } else {
-      // Return empty stream for demo mode
-      return Stream.empty();
-    }
-  }
+  User? get currentUser => _auth.currentUser;
+  bool get isLoggedIn => _auth.currentUser != null;
 
-  Future<User?> getCurrentUser() async {
+  Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  // Get current user as app user model
+  Future<app_user.User?> getCurrentUser() async {
     try {
-      if (_firebaseAuth != null) {
-        final firebaseUser = _firebaseAuth!.currentUser;
-        if (firebaseUser != null) {
-          return User.fromFirebase(firebaseUser);
-        }
+      final firebaseUser = _auth.currentUser;
+      if (firebaseUser != null) {
+        return app_user.User.fromFirebase(firebaseUser);
       }
 
       // Check for demo mode
@@ -50,7 +36,7 @@ class AuthService {
       if (isDemoMode) {
         final userJson = prefs.getString(_userKey);
         if (userJson != null) {
-          return User.fromJson(json.decode(userJson));
+          return app_user.User.fromJson(json.decode(userJson));
         }
       }
     } catch (e) {
@@ -59,31 +45,50 @@ class AuthService {
     return null;
   }
 
-  Future<User?> signInWithEmailAndPassword(String email, String password) async {
+  // Sign up with email and password
+  Future<UserCredential?> signUpWithEmailAndPassword(
+    String email,
+    String password,
+  ) async {
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      notifyListeners();
+      return credential;
+    } catch (e) {
+      if (e is FirebaseAuthException) {
+        throw _handleAuthException(e);
+      } else {
+        throw 'An error occurred during sign up: $e';
+      }
+    }
+  }
+
+  // Sign in with email and password
+  Future<app_user.User?> signInWithEmailAndPassword(
+    String email,
+    String password,
+  ) async {
     try {
       // Check for demo mode first
       if (email == demoEmail && password == demoPassword) {
         return await _signInDemoMode();
       }
 
-      // Try Firebase auth if available
-      if (_firebaseAuth != null) {
-        final credential = await _firebaseAuth!.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-
-        if (credential.user != null) {
-          return User.fromFirebase(credential.user!);
-        }
-      } else {
-        // Firebase not available, check if demo credentials
-        if (email == demoEmail && password == demoPassword) {
-          return await _signInDemoMode();
-        }
-        throw 'Firebase not available. Use demo credentials: $demoEmail / $demoPassword';
+      // Try Firebase auth
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      
+      notifyListeners();
+      
+      if (credential.user != null) {
+        return app_user.User.fromFirebase(credential.user!);
       }
-    } on firebase_auth.FirebaseAuthException catch (e) {
+    } on FirebaseAuthException catch (e) {
       // If Firebase fails, try demo mode
       if (email == demoEmail && password == demoPassword) {
         return await _signInDemoMode();
@@ -99,21 +104,23 @@ class AuthService {
     return null;
   }
 
-  Future<User?> createUserWithEmailAndPassword(String email, String password) async {
+  // Create user with email and password
+  Future<app_user.User?> createUserWithEmailAndPassword(
+    String email,
+    String password,
+  ) async {
     try {
-      if (_firebaseAuth != null) {
-        final credential = await _firebaseAuth!.createUserWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-
-        if (credential.user != null) {
-          return User.fromFirebase(credential.user!);
-        }
-      } else {
-        throw 'Firebase not available. Use demo credentials: $demoEmail / $demoPassword';
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      
+      notifyListeners();
+      
+      if (credential.user != null) {
+        return app_user.User.fromFirebase(credential.user!);
       }
-    } on firebase_auth.FirebaseAuthException catch (e) {
+    } on FirebaseAuthException catch (e) {
       throw _handleAuthException(e);
     } catch (e) {
       throw 'An error occurred during sign up: $e';
@@ -121,10 +128,47 @@ class AuthService {
     return null;
   }
 
-  Future<User?> _signInDemoMode() async {
+  // Sign in with Google
+  Future<UserCredential?> signInWithGoogle() async {
+    // Google sign-in is not fully implemented yet
+    throw 'Google Sign-In is not available in this version. Please use email/password authentication.';
+    
+    /* TODO: Implement Google Sign-In
+    try {
+      // Trigger the authentication flow
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+
+      if (googleUser == null) {
+        // User cancelled the sign-in
+        return null;
+      }
+
+      // Obtain the auth details from the request
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+
+      // Create a new credential
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      // Once signed in, return the UserCredential  
+      final userCredential = await _auth.signInWithCredential(credential);
+      notifyListeners();
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      throw _handleAuthException(e);
+    } catch (e) {
+      throw 'An error occurred during Google sign-in: $e';
+    }
+    */
+  }
+
+  // Demo mode sign in
+  Future<app_user.User?> _signInDemoMode() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final demoUser = User(
+      final demoUser = app_user.User(
         uid: 'demo_user_123',
         email: demoEmail,
         displayName: 'Demo User',
@@ -133,28 +177,47 @@ class AuthService {
       await prefs.setBool(_demoMode, true);
       await prefs.setString(_userKey, json.encode(demoUser.toJson()));
 
+      notifyListeners();
       return demoUser;
     } catch (e) {
       throw 'Error in demo mode: $e';
     }
   }
 
+  // Sign out
   Future<void> signOut() async {
     try {
-      if (_firebaseAuth != null) {
-        await _firebaseAuth!.signOut();
-      }
+      await Future.wait([
+        _auth.signOut(),
+        // _googleSignIn.signOut(), // Commented out until Google Sign-In is properly implemented
+      ]);
       
       // Clear demo mode
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_demoMode);
       await prefs.remove(_userKey);
+      
+      notifyListeners();
     } catch (e) {
       print('Error signing out: $e');
     }
   }
 
-  String _handleAuthException(firebase_auth.FirebaseAuthException e) {
+  // Reset password
+  Future<void> resetPassword(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email);
+    } catch (e) {
+      if (e is FirebaseAuthException) {
+        throw _handleAuthException(e);
+      } else {
+        throw 'An error occurred during password reset: $e';
+      }
+    }
+  }
+
+  // Handle Firebase Auth exceptions
+  String _handleAuthException(FirebaseAuthException e) {
     switch (e.code) {
       case 'weak-password':
         return 'The password provided is too weak.';
@@ -166,10 +229,18 @@ class AuthService {
         return 'Wrong password provided for that user.';
       case 'invalid-email':
         return 'The email address is not valid.';
+      case 'user-disabled':
+        return 'This user account has been disabled.';
+      case 'too-many-requests':
+        return 'Too many requests. Try again later.';
+      case 'operation-not-allowed':
+        return 'Signing in with Email and Password is not enabled.';
+      case 'invalid-credential':
+        return 'The provided credentials are invalid.';
       case 'network-request-failed':
-        return 'Network error. Please check your connection.';
+        return 'Network error. Please check your internet connection.';
       default:
-        return 'An error occurred: ${e.message}';
+        return 'An error occurred: ${e.message ?? e.code}';
     }
   }
 }

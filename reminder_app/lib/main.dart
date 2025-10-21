@@ -4,6 +4,7 @@ import 'package:flutter_redux/flutter_redux.dart';
 import 'package:redux/redux.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 
 import 'redux/app_state.dart';
@@ -15,6 +16,7 @@ import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
 import 'services/data_service.dart';
+import 'widgets/auth_wrapper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -87,55 +89,53 @@ class _MedicineReminderAppState extends State<MedicineReminderApp> {
 
   @override
   Widget build(BuildContext context) {
-    return StoreProvider<AppState>(
-      store: widget.store,
-      child: MaterialApp(
-        title: 'Medicine Reminder',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF2196F3),
-            brightness: Brightness.light,
-          ),
-          textTheme: GoogleFonts.poppinsTextTheme(),
-          appBarTheme: AppBarTheme(
-            centerTitle: false,
-            titleTextStyle: GoogleFonts.poppins(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey[800],
+    return ChangeNotifierProvider(
+      create: (context) => _authService,
+      child: StoreProvider<AppState>(
+        store: widget.store,
+        child: MaterialApp(
+          title: 'Medicine Reminder',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF2196F3),
+              brightness: Brightness.light,
             ),
-            iconTheme: IconThemeData(color: Colors.grey[700]),
-          ),
-          elevatedButtonTheme: ElevatedButtonThemeData(
-            style: ElevatedButton.styleFrom(
-              textStyle: GoogleFonts.poppins(
+            textTheme: GoogleFonts.poppinsTextTheme(),
+            appBarTheme: AppBarTheme(
+              centerTitle: false,
+              titleTextStyle: GoogleFonts.poppins(
+                fontSize: 20,
                 fontWeight: FontWeight.w600,
+                color: Colors.grey[800],
               ),
+              iconTheme: IconThemeData(color: Colors.grey[700]),
+            ),
+            elevatedButtonTheme: ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                textStyle: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w600,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            cardTheme: CardThemeData(
+              elevation: 2,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
-          cardTheme: CardThemeData(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        home: StoreConnector<AppState, bool>(
-          converter: (store) => store.state.isAuthenticated,
-          builder: (context, isAuthenticated) {
-            return isAuthenticated ? const HomeScreen() : const LoginScreen();
+          home: const AuthWrapper(),
+          routes: {
+            '/login': (context) => const LoginScreen(),
+            '/signup': (context) => const SignUpScreen(),
+            '/home': (context) => const HomeScreen(),
           },
         ),
-        routes: {
-          '/login': (context) => const LoginScreen(),
-          '/signup': (context) => const SignUpScreen(),
-          '/home': (context) => const HomeScreen(),
-        },
       ),
     );
   }
